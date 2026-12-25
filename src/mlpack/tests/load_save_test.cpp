@@ -2609,6 +2609,40 @@ TEST_CASE("ARFFEmptyCategoriesTest", "[LoadSaveTest][tiny]")
 }
 
 /**
+ * A dense ARFF row must contain one value per declared attribute.
+ */
+TEST_CASE("ARFFRowWidthTest", "[LoadSaveTest][tiny]")
+{
+  fstream f;
+  f.open("test.arff", fstream::out);
+  f << "@relation test\n";
+  f << "@attribute a numeric\n";
+  f << "@attribute b numeric\n";
+  f << "@data\n";
+  f << "1, 2\n";
+  f << "% skip this comment\n\n";
+
+  SECTION("Too few columns")
+  {
+    f << "3\n";
+  }
+
+  SECTION("Too many columns")
+  {
+    f << "3, 4, 5\n";
+  }
+
+  f.close();
+
+  arma::mat dataset;
+  CHECK_FALSE(Load("test.arff", dataset, NoFatal + Transpose));
+  CHECK_FALSE(Load("test.arff", dataset, NoFatal + NoTranspose));
+  CHECK_THROWS_AS(Load("test.arff", dataset, Fatal), std::runtime_error);
+
+  remove("test.arff");
+}
+
+/**
  * Blank lines and comment lines in the @data section do not contain data
  * points, and so they should be ignored by the ARFF loader.
  */

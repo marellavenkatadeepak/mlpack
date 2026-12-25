@@ -240,8 +240,10 @@ bool LoadARFF(const std::string& filename,
 
   // Now we are looking at the @data section.
   row = 0;
+  size_t lineNumber = headerLines;
   while (std::getline(ifs, line))
   {
+    ++lineNumber;
     Trim(line);
 
     if (line.empty() || line[0] == '%') // Skip comments and empty lines.
@@ -267,24 +269,25 @@ bool LoadARFF(const std::string& filename,
     // Tokenize the line.
     std::vector<std::string> tok = Tokenize(line, ',', '"');
 
+    // Check the entire row before modifying the matrix or category mappings.
+    if (tok.size() != dimensionality)
+    {
+      std::stringstream error;
+      error << (tok.size() < dimensionality ? "Too few" : "Too many")
+          << " columns in line " << lineNumber << ".";
+      if (fatal)
+        Log::Fatal << error.str() << std::endl;
+      else
+        Log::Warn << error.str() << std::endl;
+
+      return false;
+    }
+
     size_t col = 0;
     std::stringstream token;
     for (std::vector<std::string>::iterator it = tok.begin(); it != tok.end();
          ++it)
     {
-      // Check that we are not too many columns in.
-      if (col >= (transpose ? matrix.n_rows : matrix.n_cols))
-      {
-        std::stringstream error;
-        error << "Too many columns in line " << (headerLines + row) << ".";
-        if (fatal)
-          Log::Fatal << error.str() << std::endl;
-        else
-          Log::Warn << error.str() << std::endl;
-
-        return false;
-      }
-
       // What should this token be?
       if (info.Type(col) == Datatype::categorical)
       {
@@ -300,7 +303,7 @@ bool LoadARFF(const std::string& filename,
             currentNumMappings < info.NumMappings(col))
         {
           std::stringstream error;
-          error << "Parse error at line " << (headerLines + row) << " token "
+          error << "Parse error at line " << lineNumber << " token "
               << col << ": category \"" << token << "\" not in the set of known"
               << " categories for this dimension (";
           for (size_t i = 0; i < categoryStrings.at(col).size() - 1; ++i)
@@ -352,7 +355,7 @@ bool LoadARFF(const std::string& filename,
             {
               std::stringstream error;
               error << "Parse error " << "at line " <<
-                  (headerLines + row) << " token " << col << ": \""
+                  lineNumber << " token " << col << ": \""
                   << tokenStr << "\".";
 
               if (fatal)
