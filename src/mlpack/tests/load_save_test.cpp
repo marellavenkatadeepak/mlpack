@@ -2632,12 +2632,59 @@ TEST_CASE("ARFFRowWidthTest", "[LoadSaveTest][tiny]")
     f << "3, 4, 5\n";
   }
 
+  SECTION("Extra trailing field")
+  {
+    f << "3, 4,";
+  }
+
+  SECTION("Empty numeric field")
+  {
+    f << "3,";
+  }
+
   f.close();
 
   arma::mat dataset;
   CHECK_FALSE(Load("test.arff", dataset, NoFatal + Transpose));
   CHECK_FALSE(Load("test.arff", dataset, NoFatal + NoTranspose));
   CHECK_THROWS_AS(Load("test.arff", dataset, Fatal), std::runtime_error);
+
+  remove("test.arff");
+}
+
+/**
+ * Reject malformed rows before they add new categorical mappings.  A quoted
+ * comma belongs to the string value and does not start an extra column.
+ */
+TEST_CASE("ARFFRowWidthMappingsTest", "[LoadSaveTest][tiny]")
+{
+  fstream f;
+  f.open("test.arff", fstream::out);
+  f << "@relation test\n";
+  f << "@attribute label string\n";
+  f << "@attribute value numeric\n";
+  f << "@data\n";
+  f << "\"one, two\", 1\n";
+
+  SECTION("Too few columns")
+  {
+    f << "unseen";
+  }
+
+  SECTION("Too many columns")
+  {
+    f << "unseen, 2, 3";
+  }
+
+  f.close();
+  for (const bool transpose : { true, false })
+  {
+    arma::mat dataset;
+    DatasetInfo info;
+    CHECK_FALSE(LoadARFF("test.arff", dataset, info, false, transpose));
+    REQUIRE(info.NumMappings(0) == 1);
+    CHECK((transpose ? dataset(1, 0) : dataset(0, 1)) == Approx(1.0));
+  }
 
   remove("test.arff");
 }
